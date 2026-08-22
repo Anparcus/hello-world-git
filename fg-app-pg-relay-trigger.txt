@@ -1,3 +1,4 @@
 Temporary isolated PostgreSQL provisioning relay trigger.
 Created for Festgot APP_ARCH DEV qualification only.
+Node pg 8.23.0 relay requested.
 Delete after artifact retrieval.
