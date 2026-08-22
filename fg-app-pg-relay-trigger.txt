@@ -1,0 +1,3 @@
+Temporary isolated PostgreSQL provisioning relay trigger.
+Created for Festgot APP_ARCH DEV qualification only.
+Delete after artifact retrieval.
