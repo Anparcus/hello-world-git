@@ -1,0 +1,54 @@
+name: FG APP PostgreSQL provisioning relay
+
+on:
+  pull_request:
+    branches:
+      - master
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download exact pgembed wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p relay
+          url='https://files.pythonhosted.org/packages/78/7c/272b8b99221751a0be0805be9882568c3e0afedde06fa605963bff2fd366/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl'
+          expected='c39f8936abcddf728515be587561e0169db0a81267b6c0fb56572e42bcd62f6d'
+          printf '%s\n' "$url" > relay/source-url.txt
+          printf '%s  %s\n' "$expected" 'pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl' > relay/expected.sha256
+          curl --fail --location --retry 3 --retry-delay 2 "$url" -o relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl
+          (cd relay && sha256sum -c expected.sha256)
+          stat --printf='%s\n' relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl > relay/size.txt
+          sha256sum relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl > relay/observed.sha256
+          python - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          p = Path('relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl')
+          with zipfile.ZipFile(p) as z:
+              names = z.namelist()
+          required = ['initdb', 'pg_ctl', 'postgres', 'psql', 'pg_dump', 'pg_restore']
+          result = {
+              'wheel': p.name,
+              'members': len(names),
+              'required_binary_name_matches': {r: [n for n in names if n.rsplit('/', 1)[-1] == r] for r in required},
+          }
+          Path('relay/wheel-inventory.json').write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+          if any(not result['required_binary_name_matches'][r] for r in required):
+              raise SystemExit('required PostgreSQL binaries absent from wheel')
+          PY
+
+      - name: Upload exact wheel relay artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fg-app-pgembed-cp313-linux-x64
+          path: relay/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
