@@ -1,4 +1,4 @@
 Temporary APP runtime-build dependency relay trigger.
 Created for Festgot APP runtime-composition DEV qualification only.
-Retry after exact esbuild pin addition.
+Retry after Vite-compatible esbuild pin.
 Delete/reset after artifact retrieval.
