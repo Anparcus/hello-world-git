@@ -1,0 +1,3 @@
+Temporary APP runtime-build dependency relay trigger.
+Created for Festgot APP runtime-composition DEV qualification only.
+Delete/reset after artifact retrieval.
