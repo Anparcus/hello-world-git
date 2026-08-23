@@ -1,4 +1,4 @@
-name: FG APP PostgreSQL provisioning relay
+name: FG APP runtime build dependency relay
 
 on:
   pull_request:
@@ -10,44 +10,70 @@ permissions:
   contents: read
 
 jobs:
-  relay:
+  relay-runtime-build-dependencies:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - name: Download exact pgembed wheel
+      - name: Materialize exact runtime-build dependency surface
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p relay
-          url='https://files.pythonhosted.org/packages/78/7c/272b8b99221751a0be0805be9882568c3e0afedde06fa605963bff2fd366/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl'
-          expected='c39f8936abcddf728515be587561e0169db0a81267b6c0fb56572e42bcd62f6d'
-          printf '%s\n' "$url" > relay/source-url.txt
-          printf '%s  %s\n' "$expected" 'pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl' > relay/expected.sha256
-          curl --fail --location --retry 3 --retry-delay 2 "$url" -o relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl
-          (cd relay && sha256sum -c expected.sha256)
-          stat --printf='%s\n' relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl > relay/size.txt
-          sha256sum relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl > relay/observed.sha256
-          python - <<'PY'
-          import json, zipfile
-          from pathlib import Path
-          p = Path('relay/pgembed-0.2.0-cp313-cp313-manylinux_2_28_x86_64.whl')
-          with zipfile.ZipFile(p) as z:
-              names = z.namelist()
-          required = ['initdb', 'pg_ctl', 'postgres', 'psql', 'pg_dump', 'pg_restore']
-          result = {
-              'wheel': p.name,
-              'members': len(names),
-              'required_binary_name_matches': {r: [n for n in names if n.rsplit('/', 1)[-1] == r] for r in required},
+          mkdir -p relay/work
+          cd relay/work
+          cat > package.json <<'JSON'
+          {
+            "name": "fg-app-runtime-build-dependency-relay",
+            "private": true,
+            "version": "1.0.0",
+            "type": "module",
+            "dependencies": {
+              "pg": "8.23.0",
+              "react": "19.2.8",
+              "react-dom": "19.2.8",
+              "react-router-dom": "7.18.2",
+              "vite": "8.2.2"
+            },
+            "devDependencies": {
+              "typescript": "5.8.3"
+            }
           }
-          Path('relay/wheel-inventory.json').write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
-          if any(not result['required_binary_name_matches'][r] for r in required):
-              raise SystemExit('required PostgreSQL binaries absent from wheel')
-          PY
+          JSON
+          npm install --no-audit --no-fund --ignore-scripts=false
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const expected = {
+            pg: '8.23.0',
+            react: '19.2.8',
+            'react-dom': '19.2.8',
+            'react-router-dom': '7.18.2',
+            vite: '8.2.2',
+            typescript: '5.8.3'
+          };
+          const observed = {};
+          for (const [name, version] of Object.entries(expected)) {
+            const actual = JSON.parse(fs.readFileSync(`node_modules/${name}/package.json`, 'utf8')).version;
+            if (actual !== version) throw new Error(`VERSION_MISMATCH:${name}:${actual}:${version}`);
+            observed[name] = actual;
+          }
+          const esbuild = JSON.parse(fs.readFileSync('node_modules/esbuild/package.json', 'utf8')).version;
+          observed.esbuild = esbuild;
+          fs.writeFileSync('../resolved-versions.json', JSON.stringify({ expected, observed }, null, 2) + '\n');
+          fs.writeFileSync('../package-lock.sha256', crypto.createHash('sha256').update(fs.readFileSync('package-lock.json')).digest('hex') + '  package-lock.json\n');
+          NODE
+          npm ls --all --json > ../npm-ls.json
+          cd ..
+          cp work/package.json ./package.json
+          cp work/package-lock.json ./package-lock.json
+          tar --sort=name --mtime='1980-01-01 00:00:00Z' --owner=0 --group=0 --numeric-owner -czf FG_APP_RUNTIME_BUILD_NODE_MODULES_LINUX_X64.tar.gz -C work node_modules
+          sha256sum FG_APP_RUNTIME_BUILD_NODE_MODULES_LINUX_X64.tar.gz > FG_APP_RUNTIME_BUILD_NODE_MODULES_LINUX_X64.tar.gz.sha256
+          stat --printf='%s\n' FG_APP_RUNTIME_BUILD_NODE_MODULES_LINUX_X64.tar.gz > FG_APP_RUNTIME_BUILD_NODE_MODULES_LINUX_X64.tar.gz.size
+          sha256sum package.json package-lock.json npm-ls.json resolved-versions.json package-lock.sha256 > SHA256SUMS.txt
 
-      - name: Upload exact wheel relay artifact
+      - name: Upload exact dependency relay artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fg-app-pgembed-cp313-linux-x64
+          name: fg-app-runtime-build-dependencies-linux-x64
           path: relay/
           retention-days: 1
           compression-level: 0
