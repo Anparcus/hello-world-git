@@ -1,3 +1,17 @@
+# hello-world-git
+
+Repositorio histórico de prácticas de Git, Markdown y HTML. Conserva los ejercicios originales y ramas de pruebas técnicas posteriores. No es un repositorio de despliegue ni una fuente de versiones de producción.
+
+## Estructura
+
+- `index.html`: ejemplo HTML.
+- `README.MD`: ejercicios de Markdown, conservados a continuación.
+- `.github/workflows/`: automatizaciones históricas de pruebas; revisar antes de ejecutar o abrir pull requests.
+
+Las ramas originales y sus historiales se conservan. No utilizar credenciales reales, datos de producción ni artefactos privados en este repositorio público.
+
+## Ejercicios originales
+
 # Version del curso
 version: 1.2.2
 # Cabeceras
